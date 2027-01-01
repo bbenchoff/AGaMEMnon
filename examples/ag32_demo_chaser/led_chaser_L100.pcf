@@ -1,0 +1,5 @@
+# AGM AG32 Demo Board, QFP100. The fabric clock uses hard CLKIN.
+set_io led_n[0] PIN_34
+set_io led_n[1] PIN_33
+set_io led_n[2] PIN_32
+set_io led_n[3] PIN_31

@@ -1,0 +1,2 @@
+# AGM AG32 Demo Board LED3. The fabric clock uses hard CLKIN.
+set_io led3_n PIN_32

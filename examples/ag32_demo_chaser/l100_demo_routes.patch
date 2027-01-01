@@ -1,0 +1,39 @@
+--- a/io_pads.csv
++++ b/io_pads.csv
+@@ -56 +56,3 @@
+ 14,13,0,8,1
++18,13,1,20,1
++18,13,2,8,1
+--- a/iomux_term_vendor.csv
++++ b/iomux_term_vendor.csv
+@@ -26 +26,3 @@
+ 20,13,RMUX28,20,13,IOMUX02
++18,13,RMUX16,18,13,IOMUX01
++18,13,RMUX08,18,13,IOMUX02
+--- a/pad_output_qualified_L48.csv
++++ b/pad_output_qualified_L48.csv
+@@ -6,3 +6,3 @@
+ 19,13,3,PIN_13,8,RMUX55,19,9,RMUX61,15,9,"14,9,10",3,silicon-pin13-toggle-20260815
+-18,13,3,PIN_17,16,RMUX85,18,9,RMUX68,15,9,"14,9,8",7,silicon-pin17-toggle-20260815
++18,13,3,PIN_32,0,RMUX25,18,11,OMUX23,18,11,,,experimental-l100
+ 17,13,3,PIN_19,16,RMUX85,17,9,RMUX68,15,9,"14,9,8",9,silicon-pin19-toggle-20260815
+@@ -11 +11,3 @@
+ 20,13,2,PIN_11,4,RMUX75,20,9,RMUX68,18,9,"14,9,4",1,silicon-pin11-toggle-20260815
++18,13,1,PIN_34,16,RMUX85,18,9,RMUX68,15,9,,,experimental-l100
++18,13,2,PIN_33,8,RMUX32,18,11,RMUX32,18,8,,,experimental-l100
+--- a/padfeed_L48_top.csv
++++ b/padfeed_L48_top.csv
+@@ -42 +42,4 @@
+ 20,13,2,16,CFG_RMUX2,RMUX85,20,9,4,"0,4","403,519","2,1"
++18,13,2,8,CFG_RMUX1,RMUX32,18,11,2,"2,4","413,529","16,16"
++18,13,1,16,CFG_RMUX2,RMUX85,18,9,4,"0,4","412,528","2,1"
++18,13,3,0,CFG_RMUX0,RMUX25,18,11,2,"1,3","529,413","4,1"
+--- a/iomux_hop_vendor.csv
++++ b/iomux_hop_vendor.csv
+@@ -22,3 +22,2 @@
+ 19,13,3,8,18,13,RMUX55,19,9,,,"PIN_13=GP3 SILICON-QUALIFIED TERMINAL EXPOSURE ONLY -- set_cells deliberately EMPTY. RMUX08->IOMUX03 is attested by iomux_term_vendor.csv, the vendor all-33-pad route, the set3 slot-set oracle, and the 2026-08-15 single/pair dual-pull silicon matrix. The feed and CFG_RMUX1[0,4] codeword are the silicon-qualified PIN_16 RMUX55@(19,9)->RMUX08 composition and remain owned by padfeed_L48_top.csv."
+-18,13,3,16,17,13,RMUX85,18,9,,,"PIN_17=GP7 SILICON-QUALIFIED TERMINAL EXPOSURE ONLY -- set_cells deliberately EMPTY. RMUX16->IOMUX03 and the RMUX85@(18,9)->RMUX16 feed are decoded from the vendor all-33-pad route; CFG_RMUX2[0,4] is owned by padfeed_L48_top.csv and passed the 2026-08-15 single/pair dual-pull silicon matrix."
+ 17,13,3,16,16,13,RMUX85,17,9,,,"PIN_19=GP9 SILICON-QUALIFIED TERMINAL EXPOSURE ONLY -- set_cells deliberately EMPTY. RMUX16->IOMUX03 and the RMUX85@(17,9)->RMUX16 feed are decoded from the vendor all-33-pad route; CFG_RMUX2[0,4] is owned by padfeed_L48_top.csv and passed the 2026-08-15 single/pair dual-pull silicon matrix."
+@@ -35 +34,2 @@
+ 20,13,6,8,19,13,RMUX55,20,9,,,"I2C1 PIN_11 OE terminal exposure; physical_i2c1_oe_L48.csv owns the selector codeword"
++18,13,3,0,17,13,RMUX25,18,11,,,experimental-l100
