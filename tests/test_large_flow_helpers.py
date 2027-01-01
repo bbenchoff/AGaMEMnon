@@ -1285,6 +1285,18 @@ def test_uarch_devdb_preflight_and_abort_detection(tmp_path, monkeypatch):
     monkeypatch.setattr(clock_resources, "validate_devdb", lambda _path: True)
     _validate_uarch_devdb(tmp_path)
 
+    synth_json = tmp_path / "leds.json"
+    synth_json.write_text(json.dumps({"modules": {"top": {"cells": {
+        "clock": {"type": "GENERIC_IOB", "attributes": {"NEXTPNR_BEL": "CLKIN"}},
+        "led1": {"type": "GENERIC_IOB", "attributes": {"NEXTPNR_BEL": "X18Y13_OPAD1"}},
+        "led2": {"type": "GENERIC_IOB", "attributes": {"NEXTPNR_BEL": "X18Y13_OPAD2"}},
+    }}}}))
+    with pytest.raises(RuntimeError, match=r"X18Y13_OPAD1 \(led1\).*X18Y13_OPAD2 \(led2\)"):
+        _validate_uarch_devdb(tmp_path, synth_json=synth_json)
+    with (tmp_path / "dev_bels.csv").open("a", encoding="utf-8") as stream:
+        stream.write("X18Y13_OPAD1,GENERIC_IOB,18,13,101\nX18Y13_OPAD2,GENERIC_IOB,18,13,102\n")
+    _validate_uarch_devdb(tmp_path, synth_json=synth_json)
+
     assert _nextpnr_aborted("terminate called after throwing an instance", 3)
     assert _nextpnr_aborted("", 0x40000015)
     assert not _nextpnr_aborted("ERROR: Failed to route arc", 1)
