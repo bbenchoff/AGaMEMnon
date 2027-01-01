@@ -9,6 +9,8 @@ from pathlib import Path
 import re
 from dataclasses import dataclass, field
 
+from agamemnon.engine.device import get_device
+
 from .mcu_ahb import exact_wire
 from .protocol import BitstreamContext, EmissionPhase, FeatureDescriptor, WritableRegion
 
@@ -74,6 +76,32 @@ PACKAGE_FILES = (
     "bondmap_L64.csv",
     "bondmap_Q32.csv",
 )
+
+
+def _top_input_muxes(chipdb_root, device):
+    """Resolve the retained top-edge input presentation to physical pads."""
+    table = chipdb_root / "pad_input_L48.csv"
+    inputs = {}
+    with table.open(newline="", encoding="utf-8") as stream:
+        for row in csv.DictReader(stream):
+            pad = device.pin_to_pad(row["verified_pin"])
+            if pad and pad[3] == "TOP":
+                inputs[pad[:3]] = int(row["inputmux"])
+    return inputs
+
+
+def q32_top_io(chipdb_root, device):
+    """Return the Q32 input and output sites with existing fabric encodings."""
+    bonded = {pad[:3] for pad in device.bond_map.values() if pad[3] == "TOP"}
+    reference = get_device("AGRV2KL48")
+    inputs = {site: mux for site, mux in _top_input_muxes(chipdb_root, reference).items()
+              if site in bonded}
+    with (chipdb_root / "pad_output_qualified_L48.csv").open(
+        newline="", encoding="utf-8"
+    ) as stream:
+        outputs = {(int(row["pad_x"]), int(row["pad_y"]), int(row["z"]))
+                   for row in csv.DictReader(stream)}
+    return inputs, outputs & bonded
 
 
 def _qualified_generic_io_bels(chipdb_root):
@@ -367,25 +395,27 @@ class PhysicalIoFeature:
               "(%d in-conn, %d out-conn)" %
               (generic_count, len(inputs), len(outputs)))
 
+        q32_pads = None
+        if device.name == "AGRV2KQ32" and (
+            os.environ.get("AGAMEMNON_PHYSICAL_IO") or os.environ.get("AGAMEMNON_LEDPADS")
+        ):
+            q32_pads = q32_top_io(root, device)
+
         if os.environ.get("AGAMEMNON_PHYSICAL_IO"):
             default_top_inputmux = {0: 1, 1: 2, 2: 4, 3: 7}
-            verified_inputmux = {}
-            table = root / "pad_input_L48.csv"
-            if not table.exists():
-                raise ValueError("physical_io requires chipdb/pad_input_L48.csv")
-            with table.open(newline="", encoding="utf-8") as stream:
-                for row in csv.DictReader(stream):
-                        pad = device.bond_map.get(row.get("verified_pin"))
-                        if pad is not None:
-                            verified_inputmux[tuple(pad[:3])] = int(row["inputmux"])
+            if q32_pads is not None:
+                # L48 pin labels identify source records. Q32 inherits candidate
+                # encodings only where its bond lands on the same physical pad.
+                inputs_by_pad, _ = q32_pads
+            else:
+                verified_inputmux = _top_input_muxes(root, device)
+                inputs_by_pad = {
+                    (x, y, z): verified_inputmux.get((x, y, z), default_top_inputmux[z])
+                    for _, (x, y, z, edge) in sorted(device.bond_map.items())
+                    if edge == "TOP" and z in default_top_inputmux
+                }
             input_count = 0
-            for _pin, pad in sorted(device.bond_map.items()):
-                x, y, z, edge = pad
-                if edge != "TOP" or z not in default_top_inputmux:
-                    continue
-                inputmux = verified_inputmux.get(
-                    (x, y, z), default_top_inputmux[z]
-                )
+            for (x, y, z), inputmux in inputs_by_pad.items():
                 wire = wire_name(x, y, "InputMUX%02d" % inputmux)
                 if wire not in wires:
                     continue
@@ -396,7 +426,7 @@ class PhysicalIoFeature:
                 )
                 ctx.addBelOutput(bel=bel, name="O", wire=wire)
                 input_count += 1
-            print("AGRV2K arch: added %d physical L48 top-row INPUT pad bels" %
+            print("AGRV2K arch: added %d physical top-row INPUT pad bels" %
                   input_count)
 
             # The four L48 left-edge link inputs have an exact, vendor-routed
@@ -558,11 +588,14 @@ class PhysicalIoFeature:
 
         if os.environ.get("AGAMEMNON_LEDPADS"):
             pad_count = 0
+            q32_outputs = q32_pads[1] if q32_pads is not None else None
             with (root / "io_pads.csv").open(
                 newline="", encoding="utf-8"
             ) as stream:
                 for row in csv.DictReader(stream):
                     x, y, z = row["x"], row["y"], int(row["iomux"])
+                    if q32_outputs is not None and (int(x), int(y), z) not in q32_outputs:
+                        continue
                     wire = wire_name(x, y, "IOMUX%02d" % z)
                     if wire not in wires:
                         continue

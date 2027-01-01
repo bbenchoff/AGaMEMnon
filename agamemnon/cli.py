@@ -1902,15 +1902,30 @@ def _present_top_module(synth_json, requested=None):
     return name
 
 
-def _validate_uarch_devdb(path):
+def _validate_uarch_devdb(path, *, synth_json=None):
     """Fail before nextpnr when a custom/generated database lacks required resources."""
     required = ["dev_meta.csv", "dev_wires.csv", "dev_bels.csv", "dev_belpins.csv", "dev_pips.csv"]
     missing = [name for name in required if not os.path.isfile(os.path.join(path, name))]
     if missing:
         raise RuntimeError("uarch device database is incomplete: missing %s" % ", ".join(missing))
-    bels = open(os.path.join(path, "dev_bels.csv"), encoding="utf-8").read().splitlines()
-    if not any(line.startswith("CLKIN,") for line in bels[1:]):
+    with open(os.path.join(path, "dev_bels.csv"), encoding="utf-8") as stream:
+        next(stream, None)
+        bels = {line.split(",", 1)[0] for line in stream}
+    if "CLKIN" not in bels:
         raise RuntimeError("uarch device database has no CLKIN bel (emit with AGAMEMNON_LEDPADS=1)")
+    if synth_json is not None:
+        with open(synth_json, encoding="utf-8") as stream:
+            modules = json.load(stream)["modules"]
+        missing_io = set()
+        for cell_name, cell in modules["top"].get("cells", {}).items():
+            if cell["type"] != "GENERIC_IOB":
+                continue
+            bel = cell.get("attributes", {}).get("NEXTPNR_BEL")
+            if bel is not None and bel not in bels:
+                missing_io.add("%s (%s)" % (bel, cell_name))
+        if missing_io:
+            raise RuntimeError("constrained I/O sites missing from uarch device database: %s"
+                               % ", ".join(sorted(missing_io)))
     from .engine import clock_resources, special_routes
     try:
         special_routes.validate_devdb(path)
@@ -3149,6 +3164,9 @@ def _cmd_build_once(a):
     if a.pin: env["AGAMEMNON_PIN"] = a.pin
     if a.baseline: env["AGAMEMNON_BASELINE"] = a.baseline
     if a.pcf:
+        if env.get("AGAMEMNON_DEVICE") == "AGRV2KQ32" and not a.uarch:
+            print("error: AGRV2KQ32 physical pin constraints require --uarch")
+            sys.exit(2)
         try:
             _pcf = _read_pcf(a.pcf)
         except ValueError as e:
@@ -3720,8 +3738,10 @@ def _cmd_build_once(a):
                             env["AGAMEMNON_DUAL_LUT_CONST"])
         if a.pcf:
             emit_env += ["AGAMEMNON_PHYSICAL_IO=1", "AGAMEMNON_PADFEED_TOP=1",
-                         "AGAMEMNON_HARDEN_PADFEED=1", "AGAMEMNON_LEFT_PAD_OUT=1"]
-            env["AGAMEMNON_LEFT_PAD_OUT"] = "1"
+                         "AGAMEMNON_HARDEN_PADFEED=1"]
+            if env.get("AGAMEMNON_DEVICE", special_routes.DEVICE) == special_routes.DEVICE:
+                emit_env.append("AGAMEMNON_LEFT_PAD_OUT=1")
+                env["AGAMEMNON_LEFT_PAD_OUT"] = "1"
         ignored_cache_env = {"AGAMEMNON_DEVDB", "AGAMEMNON_OSS", "AGAMEMNON_UARCH_NEXTPNR",
                              "AGAMEMNON_UARCH_NEXTPNR_RUNTIME", "AGAMEMNON_BASELINE",
                              "AGAMEMNON_PCF_JSON", "AGAMEMNON_PIN", "AGAMEMNON_PIN_CELLS",
@@ -3854,7 +3874,7 @@ def _cmd_build_once(a):
                 except OSError:
                     pass
         try:
-            _validate_uarch_devdb(devdb)
+            _validate_uarch_devdb(devdb, synth_json=synth_json if a.pcf else None)
         except RuntimeError as exc:
             print("error: %s" % exc)
             sys.exit(1)

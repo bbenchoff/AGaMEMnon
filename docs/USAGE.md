@@ -250,6 +250,9 @@ separate internal identifiers. The board's numbered pin labels use these same
 decimal package-lead numbers.
 Project builds select the device through `[project].device` (normally supplied
 by the board definition); a one-off build with no project defaults to L48.
+The [experimental Q32 Docker example](#experimental-q32-bitstream-in-docker)
+builds a small physical-I/O image with the recovered package map.
+
 Retained exact L48 input demonstrations exist for PIN_10, PIN_11, PIN_12,
 PIN_15, and PIN_19, plus exact single-consumer direct-combinational corridors
 for PIN_25 through PIN_28. These are route-specific claims: the later
@@ -533,3 +536,43 @@ are described in [PROJECTS.md](PROJECTS.md).
 
 `monitor` opens a plain serial terminal on `--port` at `--baud`
 (default 115200), for firmware that prints over a USB/UART adapter.
+
+
+## Experimental Q32 bitstream in Docker
+
+The Q32 research profile uses existing selector encodings at matching
+physical pad coordinates. Its PCF binding supports inputs on decimal leads
+7, 8, 9, 12, 13 and 14, and push-pull outputs on leads 7 through 14. Give each
+I/O a pin constraint. This profile is for build testing. Q32 electrical
+behavior still needs a silicon check. The full MS9280 board pinout also uses
+right- and left-edge ports outside this profile.
+
+Run from the AGaMEMnon checkout. The Ubuntu 26.04 LTS container uses the
+pinned Yosys and nextpnr from the AGaMEMnon v0.5.0 SDK. The released nextpnr
+binary requires Boost 1.83, which the Dockerfile copies from Ubuntu 24.04.
+
+```sh
+mkdir -p .tmp
+sdk_release=https://github.com/bbenchoff/AGaMEMnon/releases/download/v0.5.0
+sdk_archive=agamemnon-sdk-linux-x64.tar.gz
+curl -fL "$sdk_release/$sdk_archive" -o ".tmp/$sdk_archive"
+curl -fL "$sdk_release/$sdk_archive.sha256" -o ".tmp/$sdk_archive.sha256"
+(cd .tmp && sha256sum -c "$sdk_archive.sha256")
+tar -xzf ".tmp/$sdk_archive" -C .tmp --wildcards \
+  'agamemnon-sdk-linux-x64/tools/nextpnr/*' \
+  'agamemnon-sdk-linux-x64/tools/oss-cad-suite/*'
+
+docker build --platform linux/amd64 -t agamemnon-q32-oss:ubuntu26.04 tools/q32-oss
+
+tools/q32-oss/run.sh python3 -m agamemnon.cli build examples/designs/and2.v \
+  --uarch --device AGRV2KQ32 --research-unsafe --require-clean-selectors \
+  --pcf examples/constraints/and2_Q32.pcf \
+  --write-routed .tmp/and2_Q32_routed.json -o .tmp/and2_Q32.bin
+
+tools/q32-oss/run.sh env PYTHONPATH=/work python3 tools/q32-oss/verify_and2.py
+tools/q32-oss/run.sh python3 -m pytest -q tests/test_package_maps.py \
+  tests/test_claim_policy.py tests/test_large_flow_helpers.py
+```
+
+The build writes the raw and compressed images, routed JSON, and a
+claim-policy sidecar under `.tmp/`.

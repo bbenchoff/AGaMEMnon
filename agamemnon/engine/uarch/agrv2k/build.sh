@@ -126,6 +126,8 @@ apply_nextpnr_patch "$HERE/nextpnr-router2-constant-ripup.patch" "router2 consta
 apply_nextpnr_patch "$HERE/nextpnr-router2-empty-net-bounds.patch" "router2 empty-net bounds patch"
 apply_nextpnr_patch "$HERE/nextpnr-json-direction-failclosed.patch" \
     "fail-closed JSON port-direction diagnostic patch"
+apply_nextpnr_patch "$HERE/nextpnr-generic-bel-diagnostic.patch" \
+    "missing generic device BEL diagnostic patch"
 
 # 3. Overlay our uarch source and the fully synthetic router2 capability fixture.
 DEST="$NEXTPNR/generic/viaduct/agrv2k"

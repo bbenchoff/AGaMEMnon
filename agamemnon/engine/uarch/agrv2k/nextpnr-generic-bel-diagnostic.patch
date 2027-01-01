@@ -1,0 +1,11 @@
+diff --git a/generic/arch.cc b/generic/arch.cc
+--- a/generic/arch.cc
++++ b/generic/arch.cc
+@@ -286,6 +286,6 @@ BelId Arch::getBelByName(IdStringList name) const
+         return BelId();
+     auto fnd = bel_by_name.find(name);
+     if (fnd == bel_by_name.end())
+-        NPNR_ASSERT_FALSE_STR("no bel named " + name.str(getCtx()));
++        log_error("BEL '%s' is missing from the loaded device graph\n", name.str(getCtx()).c_str());
+     return fnd->second;
+ }

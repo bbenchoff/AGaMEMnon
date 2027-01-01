@@ -8,6 +8,7 @@ standard NEXTPNR_BEL cell attribute makes PCF behavior identical in both flows.
 import csv
 import json
 import os
+from pathlib import Path
 import re
 import sys
 
@@ -18,6 +19,7 @@ if _PACKAGE_ROOT not in sys.path:
     sys.path.insert(0, _PACKAGE_ROOT)
 
 from agamemnon.engine.device import get_device
+from agamemnon.engine.features.physical_io import q32_top_io
 
 
 BOND_MAPS = {
@@ -112,6 +114,7 @@ def main():
     with open(bond_path) as f:
         for row in csv.DictReader(f):
             bonds[row["pin"].upper()] = (int(row["x"]), int(row["y"]), int(row["z"]))
+    q32_io = q32_top_io(Path(data), device) if device.name == "AGRV2KQ32" else None
     bidir_bonds = {}
     bidir_path = os.path.join(data, "physical_iob_L48.csv")
     if device.name == "AGRV2KL48" and os.path.exists(bidir_path):
@@ -199,7 +202,7 @@ def main():
                 if cell.get("type") == "GENERIC_IOB"
                 and cell.get("connections", {}).get("PAD") == [pad_bit]]
 
-    bound = 0
+    bound = set()
     for signal, pin in constraints.items():
         # PIN_HSE is a dedicated package function, not a general I/O-pad bond.
         # The strict database exposes its already-qualified fabric presentation
@@ -220,7 +223,7 @@ def main():
                 raise SystemExit("pcf_bind_json: PIN_HSE requires a scalar input signal")
             cell.setdefault("attributes", {})["NEXTPNR_BEL"] = "CLKIN"
             print("PCF JSON bind %s (%s) -> CLKIN [PIN_HSE]" % (signal, name))
-            bound += 1
+            bound.add(name)
             continue
         xyz = bonds.get(pin.upper())
         if xyz is None:
@@ -325,15 +328,31 @@ def main():
             kind = "OPAD"
         else:
             raise SystemExit("pcf_bind_json: cannot determine direction of %s" % signal)
+        if q32_io is not None:
+            if name in bound:
+                raise SystemExit("pcf_bind_json: multiple Q32 constraints for pad %s" % name)
+            endpoints = q32_io[0] if kind == "IPAD" else q32_io[1]
+            if kind not in ("IPAD", "OPAD") or xyz not in endpoints:
+                raise SystemExit(
+                    "pcf_bind_json: %s has no Q32 %s bitstream encoding in this profile"
+                    % (pin, kind)
+                )
         x, y, z = xyz
         bel = "X%dY%d_%s%d" % (x, y, kind, z)
         cell.setdefault("attributes", {})["NEXTPNR_BEL"] = bel
         print("PCF JSON bind %s (%s) -> %s" % (signal, name, bel))
-        bound += 1
+        bound.add(name)
+
+    if q32_io is not None:
+        unbound = sorted(name for name, cell in cells.items()
+                         if cell.get("type") == "GENERIC_IOB" and name not in bound)
+        if unbound:
+            raise SystemExit("pcf_bind_json: Q32 requires a package pin for every I/O: %s"
+                             % ", ".join(unbound))
 
     with open(path, "w") as f:
         json.dump(design, f)
-    print("pcf_bind_json: bound %d I/O cell(s)" % bound)
+    print("pcf_bind_json: bound %d I/O cell(s)" % len(bound))
 
 
 if __name__ == "__main__":

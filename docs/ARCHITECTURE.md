@@ -31,8 +31,10 @@ IO, BRAM, clock, and MCU-edge tiles.
 AGaMEMnon recognizes `AGRV2KL100`, `AGRV2KL64`, `AGRV2KL48`, and
 `AGRV2KQ32`. Generated physical bond maps are available for all four. L48 is
 exactly cross-checked and silicon-qualified; L100, L64, and Q32 are recovered
-from architecture data for inspection and future qualification. Strict image
-emission fails closed when any non-L48 package is selected.
+from architecture data for inspection and future qualification. Release-strict admits pad-free
+fabric builds on all four packages and keeps electrical I/O on L48. The
+[Q32 research profile](USAGE.md#experimental-q32-bitstream-in-docker)
+presents a subset of top-edge pads through matching fabric coordinates.
 
 ## Synthesis
 
